@@ -98,8 +98,20 @@ function Segments({
   const [focused, setFocused] = useState<string | null>(null);
 
   function handleSegmentFocus(field: string) {
+    // Keyboard focus alone must not open the popover (matches Ark/zag): opening on
+    // Tab/Shift+Tab left focus in the input, so arrows never reached the grid and a
+    // following Enter on the trigger toggled the popover shut. Pointer clicks open it
+    // via the group's onClick below.
     setFocused(field);
-    if (!state.open && !config.readOnly) dispatch({ type: "OPEN", source: "input" });
+  }
+
+  function focusGridCell() {
+    requestAnimationFrame(() => {
+      document
+        .getElementById(ids.content)
+        ?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')
+        ?.focus({ preventScroll: true });
+    });
   }
 
   function handleSegmentBlur(field: string, e: React.FocusEvent<HTMLInputElement>) {
@@ -123,7 +135,9 @@ function Segments({
   const shortcutHandlers = useKeyboardShortcuts({
     bindings: {
       "Alt+ArrowDown": () => {
-        if (!config.readOnly && !state.open) dispatch({ type: "OPEN", source: "input" });
+        if (config.readOnly) return;
+        if (!state.open) dispatch({ type: "OPEN", source: "input" });
+        focusGridCell();
       },
       "Alt+ArrowUp": () => {
         if (!config.readOnly && state.open) dispatch({ type: "CLOSE" });
@@ -156,7 +170,17 @@ function Segments({
           createFocusManager(() => groupRef.current).focusLast();
         }
       }}
-      onKeyDown={shortcutHandlers.onKeyDown}
+      onClick={() => {
+        if (!state.open && !config.readOnly) dispatch({ type: "OPEN", source: "input" });
+      }}
+      // Capture phase + preventDefault: timescape's own ArrowUp/ArrowDown listener on the
+      // segment would otherwise also step the segment value; it skips prevented events.
+      onKeyDownCapture={(e) => {
+        if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+          e.preventDefault();
+          shortcutHandlers.onKeyDown(e);
+        }
+      }}
       data-kenos="date-picker-input"
       {...(config.readOnly ? { "data-readonly": "true" } : {})}
     >

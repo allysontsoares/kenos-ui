@@ -116,6 +116,45 @@ describe("Input (segmented) — rendering", () => {
     await user.click(firstSegment!);
     expect(screen.getByTestId("trigger")).toHaveAttribute("aria-expanded", "true");
   });
+
+  it("keyboard focus on a segment does not open the calendar", async () => {
+    const user = userEvent.setup();
+    render(<BasicPicker defaultOpen={false} />);
+    await user.tab();
+    expect(document.activeElement?.getAttribute("role")).toBe("spinbutton");
+    expect(screen.getByTestId("trigger")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("Tab to trigger + Enter opens the calendar and focuses the grid; arrows move days", async () => {
+    const user = userEvent.setup();
+    render(<BasicPicker defaultOpen={false} />);
+    // Tab walks the segments (month → day → year), then leaves to the trigger.
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByTestId("trigger"));
+    await user.keyboard("{Enter}");
+    expect(screen.getByTestId("trigger")).toHaveAttribute("aria-expanded", "true");
+    await act(async () => {
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(document.activeElement?.textContent).toBe("15");
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement?.textContent).toBe("22");
+  });
+
+  it("Alt+ArrowDown in the input opens the calendar and moves focus to the grid", async () => {
+    const user = userEvent.setup();
+    render(<BasicPicker defaultOpen={false} />);
+    await user.tab();
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await act(async () => {
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(screen.getByTestId("trigger")).toHaveAttribute("aria-expanded", "true");
+    expect(document.activeElement?.getAttribute("role")).toBe("gridcell");
+  });
 });
 
 describe("Input keyboard — digit entry", () => {

@@ -181,10 +181,12 @@ export function Content({
     const active = document.activeElement;
     const activeRole = active?.getAttribute("role");
     if (activeRole === "combobox" || activeRole === "spinbutton") return;
-    const firstFocusable = contentRef.current.querySelector<HTMLElement>(
-      'button:not([disabled]), [tabindex="0"]',
-    );
-    firstFocusable?.focus();
+    // Like Ark/zag: land on the active cell of the grid (day/month/year) so arrow keys
+    // navigate immediately; fall back to the first focusable control (e.g. presets only).
+    const target =
+      contentRef.current.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]') ??
+      contentRef.current.querySelector<HTMLElement>('button:not([disabled]), [tabindex="0"]');
+    target?.focus({ preventScroll: true });
   }, [isOpen, state.openSource]);
 
   const liveRegionProps = useDatePickerAnnouncer(state, config, isOpen);
