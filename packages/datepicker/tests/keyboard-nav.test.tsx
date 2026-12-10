@@ -697,3 +697,84 @@ describe("Year view navigation", () => {
     expect(yearGrid).toBeInTheDocument();
   });
 });
+
+describe("Portaled popover — Tab order", () => {
+  function PortalPicker() {
+    return (
+      <>
+        <DatePicker.Root mode="single" defaultValue={DEFAULT_PICKER_VALUE}>
+          <DatePicker.Label>Date</DatePicker.Label>
+          <DatePicker.Input />
+          <DatePicker.Trigger data-testid="trigger">Open</DatePicker.Trigger>
+          <DatePicker.Content portal>
+            <DatePicker.Calendar />
+          </DatePicker.Content>
+        </DatePicker.Root>
+        <button type="button">After</button>
+      </>
+    );
+  }
+
+  async function openFromInputClick(user: ReturnType<typeof userEvent.setup>) {
+    const [year] = getSegments().slice(-1);
+    await user.click(year!);
+    expect(screen.getByTestId("trigger")).toHaveAttribute("aria-expanded", "true");
+    await user.tab(); // last segment → trigger
+    expect(document.activeElement).toBe(screen.getByTestId("trigger"));
+  }
+
+  it("Tab on the trigger moves into the open popover's active cell", async () => {
+    const user = userEvent.setup();
+    render(<PortalPicker />);
+    await openFromInputClick(user);
+    await user.tab();
+    expect(activeRole()).toBe("gridcell");
+    expect(document.activeElement?.textContent).toBe("15");
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement?.textContent).toBe("16");
+  });
+
+  it("ArrowDown on the trigger moves into the open popover", async () => {
+    const user = userEvent.setup();
+    render(<PortalPicker />);
+    await openFromInputClick(user);
+    await user.keyboard("{ArrowDown}");
+    expect(activeRole()).toBe("gridcell");
+  });
+
+  it("Shift+Tab off the first control returns to the trigger", async () => {
+    const user = userEvent.setup();
+    render(<PortalPicker />);
+    await openFromInputClick(user);
+    await user.tab(); // grid cell
+    screen
+      .getAllByRole("button")
+      .find((b) => b.closest('[role="dialog"]'))!
+      .focus();
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(screen.getByTestId("trigger"));
+  });
+
+  it("selecting a day with Enter returns focus to the input (not <body>)", async () => {
+    const user = userEvent.setup();
+    render(<PortalPicker />);
+    await openFromInputClick(user);
+    await user.tab(); // grid cell
+    await user.keyboard("{ArrowRight}{Enter}");
+    expect(screen.getByTestId("trigger")).toHaveAttribute("aria-expanded", "false");
+    await act(async () => {
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(activeRole()).toBe("spinbutton");
+  });
+
+  it("Tab off the last control closes and continues after the picker", async () => {
+    const user = userEvent.setup();
+    render(<PortalPicker />);
+    await openFromInputClick(user);
+    await user.tab(); // grid cell (last tabbable)
+    await user.tab();
+    expect(screen.getByTestId("trigger")).toHaveAttribute("aria-expanded", "false");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "After" }));
+  });
+});

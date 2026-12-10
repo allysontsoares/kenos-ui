@@ -3,6 +3,7 @@ import { useTimescape } from "timescape/react";
 import { createFocusManager, useKeyboardShortcuts, visuallyHiddenStyle } from "@kenos-ui/utils";
 import { isDateSelectable } from "../utils/date";
 import { formatSelectedDateDescription } from "../utils/day-aria";
+import { focusPopoverActiveCell } from "../utils/popover-focus";
 import { getSegmentInfo, getTimeSegments } from "../utils/locale";
 import type { TimeSegment } from "../utils/locale";
 import { useDatePickerContext } from "./context";
@@ -106,12 +107,24 @@ function Segments({
   }
 
   function focusGridCell() {
-    requestAnimationFrame(() => {
-      document
-        .getElementById(ids.content)
-        ?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')
-        ?.focus({ preventScroll: true });
-    });
+    requestAnimationFrame(() => focusPopoverActiveCell(ids.content));
+  }
+
+  // With the popover open and no Trigger rendered, Tab off the last segment of the
+  // last input enters the (portaled) popover instead of skipping past it.
+  function handleTabIntoPopover(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "Tab" || e.shiftKey || !state.open) return;
+    if (document.getElementById(ids.trigger)) return;
+    const ownId = groupId ?? ids.input;
+    if (ownId !== ids.input && ownId !== `${ids.input}-1`) return;
+    const segments = groupRef.current?.querySelectorAll<HTMLElement>(
+      '[data-kenos="date-picker-input-segment"]',
+    );
+    if (!segments?.length || e.target !== segments[segments.length - 1]) return;
+    if (focusPopoverActiveCell(ids.content)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
   }
 
   function handleSegmentBlur(field: string, e: React.FocusEvent<HTMLInputElement>) {
@@ -179,7 +192,9 @@ function Segments({
         if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
           e.preventDefault();
           shortcutHandlers.onKeyDown(e);
+          return;
         }
+        handleTabIntoPopover(e);
       }}
       data-kenos="date-picker-input"
       {...(config.readOnly ? { "data-readonly": "true" } : {})}
